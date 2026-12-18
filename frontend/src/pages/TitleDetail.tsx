@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import VolumeGrid from '../components/VolumeGrid';
 import { apiService, type TitleResponse } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { ApiError, getErrorMessage } from '../utils/errors';
 import './TitleDetail.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -22,7 +23,6 @@ const TitleDetail = () => {
   const { showToast } = useToast();
   const [title, setTitle] = useState<TitleResponse | null>(null);
   const [volumes, setVolumes] = useState<UserVolume[]>([]);
-  const [userVolumes, setUserVolumes] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -62,9 +62,6 @@ const TitleDetail = () => {
           }));
 
           setVolumes(userVolumes);
-
-          const ownedCount = userVolumes.filter(v => v.owned).length;
-          setUserVolumes(ownedCount);
         }
 
         if (notificationResponse.success) {
@@ -72,7 +69,7 @@ const TitleDetail = () => {
         }
       } catch (error) {
         console.error('Erro ao carregar título:', error);
-        setError('Erro ao carregar título. Verifique se o backend está rodando.');
+        setError(getErrorMessage(error, 'Erro ao carregar título'));
       } finally {
         setLoading(false);
       }
@@ -109,19 +106,6 @@ const TitleDetail = () => {
     );
   }
 
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value) || 0;
-    if (value >= 0 && value <= volumes.length) {
-      setUserVolumes(value);
-      
-      const updatedVolumes = volumes.map((vol, index) => ({
-        ...vol,
-        owned: index < value
-      }));
-      setVolumes(updatedVolumes);
-    }
-  };
-
   const handleVolumeToggle = (volumeNumber: number) => {
     const updatedVolumes = volumes.map(vol => 
       vol.number === volumeNumber 
@@ -130,9 +114,6 @@ const TitleDetail = () => {
     );
     
     setVolumes(updatedVolumes);
-    
-    const ownedCount = updatedVolumes.filter(v => v.owned).length;
-    setUserVolumes(ownedCount);
   };
 
   const handleSave = async () => {
@@ -152,11 +133,11 @@ const TitleDetail = () => {
       if (response.success) {
         showToast('Progresso salvo com sucesso!', 'success');
       } else {
-        throw new Error(response.message || 'Falha ao salvar progresso');
+        throw new ApiError(response.message || 'Erro ao salvar progresso');
       }
     } catch (error) {
       console.error('Erro ao salvar progresso:', error);
-      setError(`Erro ao salvar progresso: ${error instanceof Error ? error.message : 'Erro desconhecido'}`);
+      setError(getErrorMessage(error, 'Erro ao salvar progresso'));
     } finally {
       setSaving(false);
     }
@@ -183,12 +164,12 @@ const TitleDetail = () => {
         );
       } else {
         setEmailNotification(!newValue);
-        throw new Error(response.message || 'Falha ao atualizar preferência');
+        throw new ApiError(response.message || 'Erro ao atualizar notificação');
       }
     } catch (error) {
       setEmailNotification(!newValue);
       console.error('Erro ao atualizar notificação:', error);
-      setError(`Erro ao atualizar notificação: ${error instanceof Error ? error.message : 'Erro desconhecido'}`);
+      setError(getErrorMessage(error, 'Erro ao atualizar notificação'));
     } finally {
       setSavingNotification(false);
     }

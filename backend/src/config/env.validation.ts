@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { getAppMode } from './app-mode';
 
 @Injectable()
 export class EnvironmentValidation {
@@ -11,18 +12,22 @@ export class EnvironmentValidation {
 
     this.logger.log('🔍 Validating environment variables...');
 
-    const criticalEnvVars = ['DATABASE_URL', 'JWT_SECRET'];
+    const mode = getAppMode();
+    const criticalEnvVars = mode === 'prod' ? ['DATABASE_URL', 'JWT_SECRET'] : ['JWT_SECRET'];
     const optionalEnvVars = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM', 'FRONTEND_URL'];
 
     this.logger.log('═'.repeat(60));
     this.logger.log('📦 ENVIRONMENT INFORMATION:');
+    this.logger.log(`   Mode: ${mode}`);
     this.logger.log(`   Node Environment: ${process.env.NODE_ENV || 'development'}`);
     this.logger.log(`   Port: ${process.env.PORT || 3000}`);
     this.logger.log(`   Platform: ${process.platform}`);
     this.logger.log(`   Node Version: ${process.version}`);
     this.logger.log('═'.repeat(60));
 
-    if (process.env.DATABASE_URL) {
+    if (mode === 'dev') {
+      this.logger.log('🗄️  Database: local SQLite (kushon.db), DATABASE_URL is ignored');
+    } else if (process.env.DATABASE_URL) {
       const maskedDbUrl = this.maskDatabaseUrl(process.env.DATABASE_URL);
       this.logger.log(`🗄️  DATABASE_URL: ${maskedDbUrl}`);
 

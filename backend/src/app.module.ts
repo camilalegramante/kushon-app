@@ -1,6 +1,6 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { PrismaService } from './infra/database/prisma.service';
+import { DatabaseModule } from './infra/database/database.module';
 import { TitleModule } from './presentation/modules/title.module';
 import { PublisherModule } from './presentation/modules/publisher.module';
 import { AuthModule } from './presentation/modules/auth.module';
@@ -13,6 +13,7 @@ import { HttpLoggerMiddleware } from './presentation/middleware/http-logger.midd
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    DatabaseModule,
     TitleModule,
     PublisherModule,
     AuthModule,
@@ -20,12 +21,12 @@ import { HttpLoggerMiddleware } from './presentation/middleware/http-logger.midd
     NotificationModule,
   ],
   controllers: [],
-  providers: [PrismaService],
+  providers: [],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(HttpLoggerMiddleware)
-      .forRoutes('*');
+      .forRoutes('{*path}');
   }
 }

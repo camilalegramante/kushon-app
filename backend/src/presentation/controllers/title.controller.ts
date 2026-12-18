@@ -1,57 +1,53 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseInterceptors, UploadedFiles } from '@nestjs/common';
-import { AnyFilesInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
-import { TitleRepository } from '../../infra/repositories/title.repository';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Express } from 'express';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Logger,
+  Param,
+  Post,
+  Put,
+  UploadedFiles,
+} from '@nestjs/common';
 import { CreateTitleDto } from '../../application/dtos/create-title.dto';
 import { UpdateTitleDto } from '../../application/dtos/update-title.dto';
+import { TitleRepository } from '../../infra/repositories/title.repository';
+import { AdminOnly } from '../guards/admin.guard';
+import { CoverUpload } from '../interceptors/cover-upload.interceptor';
+import { JsonDataPipe, type JsonData } from '../pipes/json-data.pipe';
 
 @Controller('titles')
 export class TitleController {
+  private readonly logger = new Logger(TitleController.name);
+
   constructor(private readonly titleRepository: TitleRepository) {}
 
   @Post()
-  @UseInterceptors(AnyFilesInterceptor({
-    storage: diskStorage({
-      destination: './uploads',
-      filename: (req, file, callback) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = extname(file.originalname);
-        const filename = `${file.fieldname}-${uniqueSuffix}${ext}`;
-        callback(null, filename);
-      },
-    }),
-    fileFilter: (req, file, callback) => {
-      if (!file.mimetype.startsWith('image/')) {
-        return callback(new Error('Apenas imagens são permitidas!'), false);
-      }
-      callback(null, true);
-    },
-  }))
-  async create(@Body('data') data: string, @UploadedFiles() files: Express.Multer.File[]) {
+  @AdminOnly()
+  @CoverUpload()
+  async create(
+    @Body(new JsonDataPipe(CreateTitleDto))
+    createTitleDto: JsonData<CreateTitleDto>,
+    @UploadedFiles() files?: Express.Multer.File[],
+  ) {
+    const covers = coverPaths(files);
     try {
-      const createTitleDto: CreateTitleDto = JSON.parse(data);
-
-      if (files && files.length > 0) {
-        const mainCover = files.find(file => file.fieldname === 'mainCover');
-        if (mainCover) {
-          createTitleDto.coverImage = `/uploads/${mainCover.filename}`;
-        }
-      }
-
-      const title = await this.titleRepository.create(createTitleDto);
+      const title = await this.titleRepository.create({
+        ...createTitleDto,
+        coverImage: covers.get('mainCover') ?? createTitleDto.coverImage,
+        volumes: createTitleDto.volumes.map((volume) => ({
+          ...volume,
+          coverImage:
+            covers.get(`volume_${volume.number}`) ?? volume.coverImage,
+        })),
+      });
       return {
         success: true,
         data: title,
-        message: 'Título criado com sucesso'
+        message: 'Título criado com sucesso',
       };
     } catch (error) {
-      return {
-        success: false,
-        message: 'Erro ao criar título: ' + error.message
-      };
+      return this.failure('Erro ao criar título', error);
     }
   }
 
@@ -60,7 +56,7 @@ export class TitleController {
     const titles = await this.titleRepository.findAll();
     return {
       success: true,
-      data: titles
+      data: titles,
     };
   }
 
@@ -70,13 +66,13 @@ export class TitleController {
     if (!title) {
       return {
         success: false,
-        message: 'Título não encontrado'
+        message: 'Título não encontrado',
       };
     }
 
     return {
       success: true,
-      data: title
+      data: title,
     };
   }
 
@@ -85,112 +81,104 @@ export class TitleController {
     const volumes = await this.titleRepository.findVolumes(id);
     return {
       success: true,
-      data: volumes
+      data: volumes,
     };
   }
 
   @Put(':id')
-  @UseInterceptors(AnyFilesInterceptor({
-    storage: diskStorage({
-      destination: './uploads',
-      filename: (req, file, callback) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = extname(file.originalname);
-        const filename = `${file.fieldname}-${uniqueSuffix}${ext}`;
-        callback(null, filename);
-      },
-    }),
-    fileFilter: (req, file, callback) => {
-      if (!file.mimetype.startsWith('image/')) {
-        return callback(new Error('Apenas imagens são permitidas!'), false);
-      }
-      callback(null, true);
-    },
-  }))
+  @AdminOnly()
+  @CoverUpload()
   async update(
     @Param('id') id: string,
-    @Body('data') data?: string,
-    @Body() directBody?: any,
-    @UploadedFiles() files?: Express.Multer.File[]
+    @Body(new JsonDataPipe(UpdateTitleDto))
+    updateTitleDto: JsonData<UpdateTitleDto>,
+    @UploadedFiles() files?: Express.Multer.File[],
   ) {
+    const covers = coverPaths(files);
+    if (Object.keys(updateTitleDto).length === 0 && covers.size === 0) {
+      return {
+        success: false,
+        message: 'Nenhum dado fornecido para atualização',
+      };
+    }
+
     try {
-      let updateTitleDto: UpdateTitleDto;
-
-      if (data) {
-        updateTitleDto = JSON.parse(data);
-      } else {
-        updateTitleDto = directBody;
-      }
-
-      if (!updateTitleDto || Object.keys(updateTitleDto).length === 0) {
-        return {
-          success: false,
-          message: 'Nenhum dado fornecido para atualização'
-        };
-      }
-
-      const title = await this.titleRepository.update(id, updateTitleDto);
+      const mainCover = covers.get('mainCover');
+      const title = await this.titleRepository.update(id, {
+        ...updateTitleDto,
+        ...(mainCover && { coverImage: mainCover }),
+      });
 
       if (!title) {
         return {
           success: false,
-          message: 'Título não encontrado'
+          message: 'Título não encontrado',
         };
       }
 
-      if (files && files.length > 0) {
-        console.log('Files received:', files.map(f => ({ fieldname: f.fieldname, filename: f.filename })));
-
-        const mainCover = files.find(file => file.fieldname === 'mainCover');
-        if (mainCover) {
-          await this.titleRepository.updateMainCover(id, `/uploads/${mainCover.filename}`);
-        }
-
-        for (const file of files) {
-          if (file.fieldname.startsWith('volume_')) {
-            const volumeNumber = parseInt(file.fieldname.split('_')[1]);
-            const coverImagePath = `/uploads/${file.filename}`;
-
-            await this.titleRepository.updateVolumeCover(volumeNumber, id, coverImagePath);
-          }
-        }
+      covers.delete('mainCover');
+      for (const [field, path] of covers) {
+        const volumeNumber = Number(field.replace('volume_', ''));
+        await this.titleRepository.updateVolumeCover(volumeNumber, id, path);
       }
 
       return {
         success: true,
         data: title,
-        message: 'Título atualizado com sucesso'
+        message: 'Título atualizado com sucesso',
       };
     } catch (error) {
-      return {
-        success: false,
-        message: 'Erro ao atualizar título: ' + error.message
-      };
+      return this.failure('Erro ao atualizar título', error);
     }
   }
 
   @Delete(':id')
+  @AdminOnly()
   async delete(@Param('id') id: string) {
     try {
-      const deleted = await this.titleRepository.delete(id);
-
-      if (!deleted) {
+      if (await this.titleRepository.hasUserProgress(id)) {
         return {
           success: false,
-          message: 'Título não encontrado ou não foi possível excluir'
+          message:
+            'Este título não pode ser excluído porque há usuários com progresso salvo nele',
+        };
+      }
+
+      if (!(await this.titleRepository.delete(id))) {
+        return {
+          success: false,
+          message: 'Título não encontrado',
         };
       }
 
       return {
         success: true,
-        message: 'Título excluído com sucesso'
+        message: 'Título excluído com sucesso',
       };
     } catch (error) {
-      return {
-        success: false,
-        message: 'Erro ao excluir título: ' + error.message
-      };
+      return this.failure('Erro ao excluir título', error);
     }
   }
 
+  /** Explains the failures an admin can fix; logs the rest without exposing details. */
+  private failure(message: string, error: { code?: string; stack?: string }) {
+    if (error.code === 'P2002') {
+      return {
+        success: false,
+        message: `${message}: já existe um título com nome igual ou equivalente nesta editora`,
+      };
+    }
+    if (error.code === 'P2003') {
+      return { success: false, message: `${message}: editora não encontrada` };
+    }
+    this.logger.error(message, error.stack);
+    return { success: false, message };
+  }
+}
+
+/** Form field name -> path stored in the database. */
+function coverPaths(files: Express.Multer.File[] = []): Map<string, string> {
+  return new Map(
+    files.map((file) => [file.fieldname, `/uploads/${file.filename}`]),
+  );
 }

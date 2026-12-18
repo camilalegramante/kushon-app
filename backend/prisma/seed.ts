@@ -1,7 +1,8 @@
-import { PrismaClient, Role, TitleStatus } from '@prisma/client';
+import { Role, TitleStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { getPrismaClientClass } from '../src/infra/database/prisma-client';
 
-const prisma = new PrismaClient();
+const prisma = new (getPrismaClientClass())();
 
 async function main() {
   console.log('🌱 Starting seeding...');

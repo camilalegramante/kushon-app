@@ -7,6 +7,11 @@
     "install:backend": "cd backend && npm install",
     "install:frontend": "cd frontend && npm install",
     "prisma:generate": "cd backend && npm run prisma:generate",
+    "test": "npm test -w backend && npm test -w frontend",
+    "test:mutation": "npm run test:mutation -w backend && npm run test:mutation -w frontend",
+    "test:mutation:full": "npm run test:mutation:full -w backend && npm run test:mutation:full -w frontend",
+    "test:mutation:new-lines": "node scripts/new-lines-mutation.mjs",
+    "test:new-lines": "npm run test:cov -w backend && npm run test:cov -w frontend && node scripts/new-lines-coverage.mjs",
     "start": "npm run start:db && npm run start:backend && npm run start:frontend",
     "start:db": "docker run --name kushon-postgres -e POSTGRES_PASSWORD=kushon123 -e POSTGRES_USER=postgres -e POSTGRES_DB=kushon -p 5432:5432 -d postgres:15 || docker start kushon-postgres",
     "start:backend": "cd backend && npm run start:dev",
@@ -21,8 +26,8 @@
     "frontend"
   ],
   "engines": {
-    "node": "22.x",
-    "npm": "10.x"
+    "node": "24.x",
+    "npm": "11.x"
   },
   "heroku-run-build-script": true
 }

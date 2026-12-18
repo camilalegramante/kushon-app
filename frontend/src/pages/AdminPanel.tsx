@@ -4,6 +4,7 @@ import { useToast } from '../contexts/ToastContext';
 import ImageUpload from '../components/ImageUpload';
 import VolumeUploadGrid from '../components/VolumeUploadGrid';
 import { apiService, type Publisher, type TitleResponse } from '../services/api';
+import { getErrorMessage } from '../utils/errors';
 import './AdminPanel.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -85,7 +86,7 @@ const AdminPanel = () => {
         }
       } catch (error) {
         console.error('Erro ao carregar dados:', error);
-        showToast('Erro ao carregar dados. Verifique se o backend está rodando.', 'error');
+        showToast(getErrorMessage(error, 'Erro ao carregar dados'), 'error');
       } finally {
         setLoading(false);
       }
@@ -116,7 +117,7 @@ const AdminPanel = () => {
       }
 
       if (publishers.length === 0) {
-        showToast('Nenhuma editora encontrada. Verifique se o backend está configurado.', 'error');
+        showToast('Nenhuma editora cadastrada. É preciso ter uma editora para adicionar títulos.', 'error');
         return;
       }
 
@@ -166,10 +167,12 @@ const AdminPanel = () => {
 
         showToast('Título adicionado com sucesso!', 'success');
         setActiveTab('manage');
+      } else {
+        showToast(response.message || 'Erro ao adicionar título', 'error');
       }
     } catch (error) {
       console.error('Erro ao adicionar título:', error);
-      showToast('Erro ao adicionar título. Verifique se o backend está rodando.', 'error');
+      showToast(getErrorMessage(error, 'Erro ao adicionar título'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -235,10 +238,12 @@ const AdminPanel = () => {
         }
 
         showToast('Título excluído com sucesso!', 'success');
+      } else {
+        showToast(response.message || 'Erro ao excluir título', 'error');
       }
     } catch (error) {
       console.error('Erro ao excluir título:', error);
-      showToast('Erro ao excluir título. Verifique se o backend está rodando.', 'error');
+      showToast(getErrorMessage(error, 'Erro ao excluir título'), 'error');
     }
   };
 

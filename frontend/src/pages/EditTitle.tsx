@@ -4,6 +4,7 @@ import ImageUpload from '../components/ImageUpload';
 import VolumeUploadGrid from '../components/VolumeUploadGrid';
 import { apiService, type Publisher } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { ApiError, getErrorMessage } from '../utils/errors';
 import './EditTitle.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -70,7 +71,7 @@ const EditTitle = () => {
         ]);
 
         if (!titleResponse.success) {
-          throw new Error('Título não encontrado');
+          throw new ApiError('Título não encontrado');
         }
 
         if (publishersResponse.success) {
@@ -104,7 +105,7 @@ const EditTitle = () => {
 
       } catch (error) {
         console.error('Erro ao carregar dados:', error);
-        setError(`Erro ao carregar dados: ${error instanceof Error ? error.message : 'Erro desconhecido'}`);
+        setError(getErrorMessage(error, 'Erro ao carregar dados'));
       } finally {
         setLoading(false);
       }
@@ -202,7 +203,7 @@ const EditTitle = () => {
         });
         const response = await apiService.updateTitleWithImages(titleData.id, formData);
         if (!response.success) {
-          throw new Error(response.message || 'Erro ao atualizar título com imagens');
+          throw new ApiError(response.message || 'Erro ao atualizar título');
         }
       } else {
         const response = await apiService.updateTitle(titleData.id, {
@@ -215,14 +216,14 @@ const EditTitle = () => {
           volumes: volumesPayload
         });
         if (!response.success) {
-          throw new Error(response.message || 'Erro ao atualizar título');
+          throw new ApiError(response.message || 'Erro ao atualizar título');
         }
       }
       showToast('Título atualizado com sucesso!', 'success');
       navigate('/admin', { state: { activeTab: 'manage' } });
     } catch (error) {
       console.error('Erro ao salvar:', error);
-      const errorMessage = `Erro ao salvar: ${error instanceof Error ? error.message : 'Erro desconhecido'}`;
+      const errorMessage = getErrorMessage(error, 'Erro ao atualizar título');
       showToast(errorMessage, 'error');
       setError(errorMessage);
     } finally {

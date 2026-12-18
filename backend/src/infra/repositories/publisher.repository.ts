@@ -16,17 +16,4 @@ export class PublisherRepository {
       orderBy: { name: 'asc' }
     });
   }
-
-  async findById(id: string) {
-    return await this.prisma.publisher.findUnique({
-      where: { id },
-      include: {
-        titles: {
-          include: {
-            volumes: true
-          }
-        }
-      }
-    });
-  }
 }

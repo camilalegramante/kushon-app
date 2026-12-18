@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService, type TitleResponse } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { getErrorMessage } from '../utils/errors';
 import './MyTitles.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -55,7 +56,7 @@ const MyTitles = () => {
         }
       } catch (error) {
         console.error('Erro ao carregar meus títulos:', error);
-        showToast('Erro ao carregar títulos. Verifique se o backend está rodando.', 'error');
+        showToast(getErrorMessage(error, 'Erro ao carregar títulos'), 'error');
       } finally {
         setLoading(false);
       }

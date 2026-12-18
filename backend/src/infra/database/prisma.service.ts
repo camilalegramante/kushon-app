@@ -1,14 +1,17 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { getAppMode } from '../../config/app-mode';
+import { getPrismaClientClass } from './prisma-client';
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService extends getPrismaClientClass() implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
   async onModuleInit() {
     const databaseUrl = process.env.DATABASE_URL;
 
-    if (databaseUrl) {
+    if (getAppMode() === 'dev') {
+      this.logger.log('🔌 MODE=dev: connecting to local SQLite database (kushon.db)');
+    } else if (databaseUrl) {
       const maskedUrl = this.maskDatabaseUrl(databaseUrl);
       this.logger.log(`🔌 Connecting to database: ${maskedUrl}`);
     } else {

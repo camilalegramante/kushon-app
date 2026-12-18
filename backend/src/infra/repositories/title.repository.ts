@@ -31,9 +31,6 @@ export class TitleRepository {
             coverImage: volume.coverImage,
           }))
         }
-      },
-      include: {
-        volumes: true
       }
     });
 
@@ -54,11 +51,6 @@ export class TitleRepository {
 
   async findAll(): Promise<Title[]> {
     const titles = await this.prisma.title.findMany({
-      include: {
-        volumes: {
-          orderBy: { number: 'asc' }
-        }
-      },
       orderBy: { createdAt: 'desc' }
     });
 
@@ -79,12 +71,7 @@ export class TitleRepository {
 
   async findById(id: string): Promise<Title | null> {
     const title = await this.prisma.title.findUnique({
-      where: { id },
-      include: {
-        volumes: {
-          orderBy: { number: 'asc' }
-        }
-      }
+      where: { id }
     });
 
     if (!title) return null;
@@ -139,21 +126,16 @@ export class TitleRepository {
         slug,
         coverImage: updateTitleDto.coverImage ?? existingTitle.coverImage,
         publisherId: updateTitleDto.publisherId ?? existingTitle.publisherId,
-      },
-      include: {
-        volumes: {
-          orderBy: { number: 'asc' }
-        }
       }
     });
 
-    if (updateTitleDto.volumes && Array.isArray(updateTitleDto.volumes)) {
+    if (updateTitleDto.volumes) {
       for (const vol of updateTitleDto.volumes) {
         const existingVolume = await this.prisma.volume.findFirst({
           where: { titleId: id, number: vol.number }
         });
         if (!existingVolume) {
-          const newVolume = await this.prisma.volume.create({
+          await this.prisma.volume.create({
             data: {
               number: vol.number,
               title: vol.title,
@@ -186,69 +168,26 @@ export class TitleRepository {
     );
   }
 
-  async updateMainCover(titleId: string, coverImage: string): Promise<void> {
-    console.log(`Updating main cover - Title ID: ${titleId}, Cover: ${coverImage}`);
-
-    try {
-      await this.prisma.title.update({
-        where: { id: titleId },
-        data: { coverImage: coverImage }
-      });
-      console.log(`Main cover updated successfully`);
-    } catch (error) {
-      console.error(`Error updating main cover:`, error);
-      throw error;
-    }
-  }
-
+  /** Does nothing when the title has no volume with that number. */
   async updateVolumeCover(volumeNumber: number, titleId: string, coverImage: string): Promise<void> {
-    console.log(`Updating volume cover - Volume: ${volumeNumber}, Title ID: ${titleId}, Cover: ${coverImage}`);
-
-    try {
-      const existingVolume = await this.prisma.volume.findFirst({
-        where: {
-          titleId: titleId,
-          number: volumeNumber
-        }
-      });
-
-      console.log(`Existing volume found:`, existingVolume);
-
-      if (!existingVolume) {
-        console.log(`Volume ${volumeNumber} not found for title ${titleId} - skipping update`);
-        return;
-      }
-
-      const result = await this.prisma.volume.update({
-        where: {
-          id: existingVolume.id
-        },
-        data: {
-          coverImage: coverImage
-        }
-      });
-
-      console.log(`Update result:`, result);
-    } catch (error) {
-      console.error(`Error updating volume cover:`, error);
-      throw error;
-    }
+    await this.prisma.volume.updateMany({
+      where: { titleId, number: volumeNumber },
+      data: { coverImage }
+    });
   }
 
+  /** Whether any user saved progress on the title, which blocks its deletion. */
+  async hasUserProgress(id: string): Promise<boolean> {
+    const userVolume = await this.prisma.userVolume.findFirst({
+      where: { volume: { titleId: id } }
+    });
+    return userVolume !== null;
+  }
+
+  /** Volumes and notification preferences are deleted by the database. */
   async delete(id: string): Promise<boolean> {
-    try {
-      await this.prisma.volume.deleteMany({
-        where: { titleId: id }
-      });
-
-      await this.prisma.title.delete({
-        where: { id }
-      });
-
-      return true;
-    } catch (error) {
-      return false;
-    }
+    const { count } = await this.prisma.title.deleteMany({ where: { id } });
+    return count > 0;
   }
 
   private generateSlug(name: string): string {

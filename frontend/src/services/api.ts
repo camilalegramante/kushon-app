@@ -1,3 +1,4 @@
+import { ApiError, CONNECTION_ERROR, responseMessage } from '../utils/errors';
 import { logger } from '../utils/logger';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -65,54 +66,39 @@ class ApiService {
     return localStorage.getItem('token');
   }
 
-  private async fetchApi(endpoint: string, options: RequestInit = {}) {
+  /** Throws an ApiError when the server cannot be reached or refuses the request. */
+  private async fetchApi(endpoint: string, options: { method?: string; body?: string | FormData } = {}) {
     const url = `${API_BASE_URL}${endpoint}`;
-    const method = options.method || 'GET';
+    const { method = 'GET', body } = options;
     const startTime = Date.now();
 
-    const token = this.getToken();
-    let headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (options.headers) {
-      if (Array.isArray(options.headers)) {
-      } else {
-        headers = { ...headers, ...options.headers as Record<string, string> };
-      }
+    const headers: Record<string, string> = {};
+    // The browser sets the multipart Content-Type, with its boundary.
+    if (!(body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
     }
+    const token = this.getToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const requestBody = options.body ? JSON.parse(options.body as string) : undefined;
-    logger.apiRequest(method, url, requestBody);
+    logger.apiRequest(method, url, typeof body === 'string' ? JSON.parse(body) : body);
 
     try {
-      const response = await fetch(url, {
-        headers,
-        ...options,
+      const response = await fetch(url, { method, headers, body }).catch(() => {
+        throw new ApiError(CONNECTION_ERROR);
       });
 
-      const duration = Date.now() - startTime;
-
       if (!response.ok) {
-        logger.apiError(method, url, {
-          status: response.status,
-          statusText: response.statusText,
-          duration: `${duration}ms`
-        });
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
+        const errorBody = await response.json().catch(() => null);
+        throw new ApiError(responseMessage(response.status, errorBody));
       }
 
       const data = await response.json();
-
-      logger.apiResponse(method, url, response.status, duration, data);
-
+      logger.apiResponse(method, url, response.status, Date.now() - startTime, data);
       return data;
     } catch (error) {
-      const duration = Date.now() - startTime;
-      logger.apiError(method, url, {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        duration: `${duration}ms`
-      });
+      logger.apiError(method, url, error);
       throw error;
     }
   }
@@ -136,49 +122,8 @@ class ApiService {
     return this.fetchApi(`/titles/${id}`);
   }
 
-  async createTitle(formData: FormData): Promise<{ success: boolean; data: TitleResponse }> {
-    const url = `${API_BASE_URL}/titles`;
-    const method = 'POST';
-    const startTime = Date.now();
-    const token = this.getToken();
-
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    logger.apiRequest(method, url, { formData: 'multipart/form-data' });
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-
-      const duration = Date.now() - startTime;
-
-      if (!response.ok) {
-        logger.apiError(method, url, {
-          status: response.status,
-          statusText: response.statusText,
-          duration: `${duration}ms`
-        });
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      logger.apiResponse(method, url, response.status, duration, data);
-
-      return data;
-    } catch (error) {
-      const duration = Date.now() - startTime;
-      logger.apiError(method, url, {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        duration: `${duration}ms`
-      });
-      throw error;
-    }
+  async createTitle(formData: FormData): Promise<{ success: boolean; data: TitleResponse; message?: string }> {
+    return this.fetchApi('/titles', { method: 'POST', body: formData });
   }
 
   async updateTitle(id: string, data: UpdateTitleData): Promise<{ success: boolean; data: TitleResponse; message?: string }> {
@@ -189,48 +134,7 @@ class ApiService {
   }
 
   async updateTitleWithImages(id: string, formData: FormData): Promise<{ success: boolean; data: TitleResponse; message?: string }> {
-    const url = `${API_BASE_URL}/titles/${id}`;
-    const method = 'PUT';
-    const startTime = Date.now();
-    const token = this.getToken();
-
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    logger.apiRequest(method, url, { formData: 'multipart/form-data' });
-
-    try {
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers,
-        body: formData,
-      });
-
-      const duration = Date.now() - startTime;
-
-      if (!response.ok) {
-        logger.apiError(method, url, {
-          status: response.status,
-          statusText: response.statusText,
-          duration: `${duration}ms`
-        });
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      logger.apiResponse(method, url, response.status, duration, data);
-
-      return data;
-    } catch (error) {
-      const duration = Date.now() - startTime;
-      logger.apiError(method, url, {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        duration: `${duration}ms`
-      });
-      throw error;
-    }
+    return this.fetchApi(`/titles/${id}`, { method: 'PUT', body: formData });
   }
 
   async deleteTitle(id: string): Promise<{ success: boolean; message?: string }> {

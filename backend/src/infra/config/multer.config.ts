@@ -1,32 +1,57 @@
-import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
-import { diskStorage } from 'multer';
-import { extname, join } from 'path';
-import { v4 as uuid } from 'uuid';
 import { BadRequestException } from '@nestjs/common';
+import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
+import { randomUUID } from 'crypto';
+import { mkdirSync } from 'fs';
+import { diskStorage } from 'multer';
+import { join } from 'path';
 
-export const multerConfig: MulterOptions = {
+// The saved extension comes from this list, never from the client's file name:
+// it decides the Content-Type the file is later served with.
+const EXTENSIONS = new Map([
+  ['image/jpeg', '.jpg'],
+  ['image/png', '.png'],
+  ['image/gif', '.gif'],
+  ['image/webp', '.webp'],
+]);
+
+const COVER_FIELD = /^(mainCover|volume_[1-9]\d*)$/;
+
+export const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
+/** UPLOADS_DIR is set by the tests so they never write to the real folder. */
+export function getUploadsDir(): string {
+  return process.env.UPLOADS_DIR || join(process.cwd(), 'uploads');
+}
+
+/** Accepts `mainCover` and `volume_<number>` images. */
+export const coverUploadOptions: MulterOptions = {
   storage: diskStorage({
     destination: (req, file, cb) => {
-      const uploadPath = join(process.cwd(), 'uploads');
-      cb(null, uploadPath);
+      const dir = getUploadsDir();
+      mkdirSync(dir, { recursive: true });
+      cb(null, dir);
     },
     filename: (req, file, cb) => {
-      const fileExtension = extname(file.originalname);
-      const fileName = `${uuid()}${fileExtension}`;
-      cb(null, fileName);
+      cb(null, `${file.fieldname}-${randomUUID()}${EXTENSIONS.get(file.mimetype)}`);
     },
   }),
   fileFilter: (req, file, cb) => {
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    
-    if (allowedMimes.includes(file.mimetype)) {
-      cb(null, true);
+    if (!COVER_FIELD.test(file.fieldname)) {
+      cb(new BadRequestException('Campo de arquivo inválido'), false);
+    } else if (!EXTENSIONS.has(file.mimetype)) {
+      cb(
+        new BadRequestException(
+          'Apenas imagens JPG, PNG, GIF ou WebP são permitidas',
+        ),
+        false,
+      );
     } else {
-      cb(new BadRequestException('Apenas arquivos de imagem são permitidos'), false);
+      cb(null, true);
     }
   },
   limits: {
-    fileSize: 5 * 1024 * 1024,
-    files: 50,
+    fileSize: MAX_COVER_BYTES,
+    // The admin form allows 200 volumes, plus the main cover.
+    files: 201,
   },
 };

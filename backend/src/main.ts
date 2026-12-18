@@ -1,9 +1,11 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { EnvironmentValidation } from './config/env.validation';
+import { configureApp } from './config/configure-app';
+import { getUploadsDir } from './infra/config/multer.config';
 
 async function bootstrap() {
   console.log('\n');
@@ -41,7 +43,7 @@ async function bootstrap() {
   logger.log('✅ NestJS application created successfully');
 
   logger.log('📁 Configuring static assets...');
-  const uploadsPath = join(process.cwd(), 'uploads');
+  const uploadsPath = getUploadsDir();
   app.useStaticAssets(uploadsPath, {
     prefix: '/uploads/',
   });
@@ -63,19 +65,10 @@ async function bootstrap() {
   logger.log('   └─ Allowed methods: GET, POST, PUT, DELETE, PATCH');
   logger.log('   └─ Credentials: enabled');
 
-  logger.log('🔧 Configuring global validation pipe...');
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  logger.log('🔧 Configuring validation pipe and API routes...');
+  configureApp(app);
   logger.log('   └─ Whitelist: enabled');
   logger.log('   └─ Transform: enabled');
-
-  logger.log('🔌 Configuring API routes...');
-  app.setGlobalPrefix('api');
   logger.log('   └─ Global prefix: /api');
 
   logger.log('🌐 Checking for frontend build...');

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { ApiError, CONNECTION_ERROR, responseMessage } from '../utils/errors';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -71,55 +72,34 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const login = async (email: string, password: string) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
+  // Not in apiService because it logs responses, and these contain the token.
+  const authenticate = async (endpoint: string, credentials: object) => {
+    const response = await fetch(`${API_BASE_URL}/auth/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(credentials),
+    }).catch(() => {
+      throw new ApiError(CONNECTION_ERROR);
+    });
 
-      const data = await response.json();
-
-      if (data.success) {
-        const { access_token, user: userData } = data.data;
-        setToken(access_token);
-        setUser(userData);
-        localStorage.setItem('token', access_token);
-      } else {
-        throw new Error(data.message || 'Erro no login');
-      }
-    } catch (error) {
-      throw error;
+    const data = await response.json().catch(() => null);
+    if (!data?.success) {
+      throw new ApiError(responseMessage(response.status, data));
     }
+
+    const { access_token, user: userData } = data.data;
+    setToken(access_token);
+    setUser(userData);
+    localStorage.setItem('token', access_token);
   };
 
-  const register = async (name: string, email: string, password: string) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name, email, password }),
-      });
+  const login = (email: string, password: string) =>
+    authenticate('login', { email, password });
 
-      const data = await response.json();
-
-      if (data.success) {
-        const { access_token, user: userData } = data.data;
-        setToken(access_token);
-        setUser(userData);
-        localStorage.setItem('token', access_token);
-      } else {
-        throw new Error(data.message || 'Erro no cadastro');
-      }
-    } catch (error) {
-      throw error;
-    }
-  };
+  const register = (name: string, email: string, password: string) =>
+    authenticate('register', { name, email, password });
 
   const logout = () => {
     setUser(null);

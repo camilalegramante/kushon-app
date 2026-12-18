@@ -1,5 +1,7 @@
-import { Controller, Get, Post, Body } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
+import { CreatePublisherDto } from '../../application/dtos/create-publisher.dto';
 import { PublisherRepository } from '../../infra/repositories/publisher.repository';
+import { AdminOnly } from '../guards/admin.guard';
 
 @Controller('publishers')
 export class PublisherController {
@@ -10,17 +12,29 @@ export class PublisherController {
     const publishers = await this.publisherRepository.findAll();
     return {
       success: true,
-      data: publishers
+      data: publishers,
     };
   }
 
   @Post()
-  async create(@Body() createPublisherDto: { name: string; country?: string }) {
-    const publisher = await this.publisherRepository.create(createPublisherDto);
-    return {
-      success: true,
-      data: publisher,
-      message: 'Editora criada com sucesso'
-    };
+  @AdminOnly()
+  async create(@Body() createPublisherDto: CreatePublisherDto) {
+    try {
+      const publisher =
+        await this.publisherRepository.create(createPublisherDto);
+      return {
+        success: true,
+        data: publisher,
+        message: 'Editora criada com sucesso',
+      };
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        return {
+          success: false,
+          message: 'Já existe uma editora com este nome',
+        };
+      }
+      throw error;
+    }
   }
 }

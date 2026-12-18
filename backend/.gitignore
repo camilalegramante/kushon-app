@@ -3,4 +3,12 @@ node_modules
 .env
 dist
 
-/generated/prisma
+/generated
+
+# Generated from schema.prisma by scripts/sync-sqlite-schema.js
+/prisma/schema.sqlite.prisma
+
+# Mutation testing
+.stryker-tmp
+/reports
+/coverage

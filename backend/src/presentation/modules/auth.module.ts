@@ -5,7 +5,6 @@ import { AuthService } from '../../application/services/auth.service';
 import { AuthController } from '../controllers/auth.controller';
 import { JwtStrategy } from '../../application/strategies/jwt.strategy';
 import { UserRepository } from '../../infra/repositories/user.repository';
-import { PrismaService } from '../../infra/database/prisma.service';
 
 @Module({
   imports: [
@@ -16,7 +15,7 @@ import { PrismaService } from '../../infra/database/prisma.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, UserRepository, JwtStrategy, PrismaService],
+  providers: [AuthService, UserRepository, JwtStrategy],
   exports: [AuthService],
 })
 export class AuthModule {}
